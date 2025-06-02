@@ -1,7 +1,7 @@
 ---
 title: OpenAI
 sidebarTitle: OpenAI
-description: Integrate FastMCP servers with the OpenAI API
+description: Access FastMCP servers from the OpenAI API
 icon: message-smile
 ---
 
@@ -123,7 +123,9 @@ key_pair = RSAKeyPair.generate()
 access_token = key_pair.create_token(audience="dice-server")
 ```
 
-This will generate a new RSA key pair and a corresponding access token.
+<Warning>
+FastMCP's `RSAKeyPair` utility is for development and testing only.
+</Warning> 
 
 Next, we'll create a `BearerAuthProvider` to authenticate the server. 
 
