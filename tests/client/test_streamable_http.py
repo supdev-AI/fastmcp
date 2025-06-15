@@ -6,9 +6,11 @@ from collections.abc import AsyncGenerator
 import pytest
 import uvicorn
 from mcp import McpError
+from mcp.types import TextContent
 from starlette.applications import Starlette
 from starlette.routing import Mount
 
+from fastmcp import Context
 from fastmcp.client import Client
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.dependencies import get_http_request
@@ -22,7 +24,7 @@ def fastmcp_server():
 
     # Add a tool
     @server.tool
-    def greet(name: str) -> str:
+    async def greet(name: str) -> str:
         """Greet someone by name."""
         return f"Hello, {name}!"
 
@@ -37,6 +39,12 @@ def fastmcp_server():
         """Sleep for a given number of seconds."""
         await asyncio.sleep(seconds)
         return f"Slept for {seconds} seconds"
+
+    @server.tool
+    async def greet_with_progress(name: str, ctx: Context) -> str:
+        """Report progress for a greeting."""
+        await ctx.report_progress(0.5, 1.0, "Greeting in progress")
+        return f"Hello, {name}!"
 
     # Add a resource
     @server.resource(uri="data://users")
@@ -95,6 +103,14 @@ async def streamable_http_server() -> AsyncGenerator[str, None]:
         yield f"{url}/mcp"
 
 
+PROGRESS_MESSAGES = []
+
+async def progress_handler(
+    progress: float, total: float | None, message: str | None
+) -> None:
+    PROGRESS_MESSAGES.append(dict(progress=progress, total=total, message=message))
+
+
 async def test_ping(streamable_http_server: str):
     """Test pinging the server."""
     async with Client(
@@ -115,6 +131,22 @@ async def test_http_headers(streamable_http_server: str):
         json_result = json.loads(raw_result[0].text)  # type: ignore[attr-defined]
         assert "x-demo-header" in json_result
         assert json_result["x-demo-header"] == "ABC"
+
+
+async def test_greet_with_progress_tool(streamable_http_server: str):
+    """Test calling the greet tool."""
+    async with Client(
+        transport=StreamableHttpTransport(streamable_http_server), progress_handler=progress_handler
+    ) as client:
+        result = await client.call_tool("greet_with_progress", {"name": "Alice"})
+
+        assert isinstance(result, list)
+        assert isinstance(result[0], TextContent)
+        assert result[0].text == "Hello, Alice!"
+
+        assert PROGRESS_MESSAGES == [
+            dict(progress=0.5, total=1.0, message="Greeting in progress"),
+        ]
 
 
 async def test_nested_streamable_http_server_resolves_correctly():
